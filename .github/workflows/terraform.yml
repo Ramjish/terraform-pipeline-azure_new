@@ -1,0 +1,270 @@
+name: Terraform Azure
+
+on:
+
+  # ==========================================================
+  # FEATURE BRANCH
+  # ==========================================================
+
+  push:
+    branches:
+      - features/ramji
+
+  # ==========================================================
+  # PULL REQUEST
+  # ==========================================================
+
+  pull_request:
+    branches:
+      - main
+
+
+# ============================================================
+# PERMISSIONS
+# ============================================================
+
+permissions:
+  contents: read
+
+
+# ============================================================
+# GLOBAL ENVIRONMENT VARIABLES
+# ============================================================
+
+env:
+  TF_VERSION: "1.9.8"
+
+
+jobs:
+
+  # ==========================================================
+  # TERRAFORM PLAN
+  # ==========================================================
+
+  terraform-plan:
+
+    name: Terraform Plan
+
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: parent-module/envirenments/preprod
+
+    steps:
+
+      # ------------------------------------------------------
+      # 1. CHECKOUT SOURCE CODE
+      # ------------------------------------------------------
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+
+      # ------------------------------------------------------
+      # 2. SETUP TERRAFORM
+      # ------------------------------------------------------
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+
+      # ------------------------------------------------------
+      # 3. CHECK TERRAFORM VERSION
+      # ------------------------------------------------------
+
+      - name: Terraform Version
+        run: |
+          terraform version
+
+
+      # ------------------------------------------------------
+      # 4. AZURE LOGIN
+      # ------------------------------------------------------
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.pipeline3 }}
+
+
+      # ------------------------------------------------------
+      # 5. CHECK AZURE ACCOUNT
+      # ------------------------------------------------------
+
+      - name: Check Azure Login
+        run: |
+          az account show
+
+
+      # ------------------------------------------------------
+      # 6. TERRAFORM FORMAT CHECK
+      # ------------------------------------------------------
+
+      - name: Terraform Format Check
+        run: |
+          terraform fmt -check -recursive
+
+
+      # ------------------------------------------------------
+      # 7. TERRAFORM INIT
+      # ------------------------------------------------------
+
+      - name: Terraform Init
+        run: |
+          terraform init
+
+
+      # ------------------------------------------------------
+      # 8. TERRAFORM VALIDATE
+      # ------------------------------------------------------
+
+      - name: Terraform Validate
+        run: |
+          terraform validate
+
+
+      # ------------------------------------------------------
+      # 9. TERRAFORM PLAN
+      # ------------------------------------------------------
+
+      - name: Terraform Plan
+        run: |
+          terraform plan \
+            -var-file="terraform.tfvars" \
+            -out="tfplan"
+
+
+      # ------------------------------------------------------
+      # 10. UPLOAD PLAN ARTIFACT
+      # ------------------------------------------------------
+
+      - name: Upload Terraform Plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.sha }}
+          path: parent-module/envirenments/preprod/tfplan
+
+
+  # ==========================================================
+  # TERRAFORM APPLY
+  # ==========================================================
+
+  terraform-apply:
+
+    name: Terraform Apply
+
+    runs-on: ubuntu-latest
+
+    needs:
+      - terraform-plan
+
+    # --------------------------------------------------------
+    # APPLY ONLY ON PUSH TO features/ramji
+    # --------------------------------------------------------
+
+    if: >
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/features/ramji'
+
+    defaults:
+      run:
+        working-directory: parent-module/envirenments/preprod
+
+    steps:
+
+      # ------------------------------------------------------
+      # 1. CHECKOUT SOURCE CODE
+      # ------------------------------------------------------
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+
+      # ------------------------------------------------------
+      # 2. SETUP TERRAFORM
+      # ------------------------------------------------------
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+
+      # ------------------------------------------------------
+      # 3. CHECK TERRAFORM VERSION
+      # ------------------------------------------------------
+
+      - name: Terraform Version
+        run: |
+          terraform version
+
+
+      # ------------------------------------------------------
+      # 4. AZURE LOGIN
+      # ------------------------------------------------------
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.pipeline3 }}
+
+
+      # ------------------------------------------------------
+      # 5. CHECK AZURE ACCOUNT
+      # ------------------------------------------------------
+
+      - name: Check Azure Login
+        run: |
+          az account show
+
+
+      # ------------------------------------------------------
+      # 6. TERRAFORM INIT
+      # ------------------------------------------------------
+
+      - name: Terraform Init
+        run: |
+          terraform init
+
+
+      # ------------------------------------------------------
+      # 7. TERRAFORM VALIDATE
+      # ------------------------------------------------------
+
+      - name: Terraform Validate
+        run: |
+          terraform validate
+
+
+      # ------------------------------------------------------
+      # 8. DOWNLOAD PLAN ARTIFACT
+      # ------------------------------------------------------
+
+      - name: Download Terraform Plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-${{ github.sha }}
+          path: parent-module/envirenments/preprod
+
+
+      # ------------------------------------------------------
+      # 9. VERIFY PLAN FILE
+      # ------------------------------------------------------
+
+      - name: Verify Terraform Plan
+        run: |
+          ls -lh tfplan
+
+
+      # ------------------------------------------------------
+      # 10. TERRAFORM APPLY
+      # ------------------------------------------------------
+
+      - name: Terraform Apply
+        run: |
+          terraform apply \
+            -auto-approve \
+            tfplan
