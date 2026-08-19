@@ -87,7 +87,7 @@ jobs:
       - name: Azure Login
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.pipeline2 }}
+          creds: ${{ secrets.pipeline3 }}
 
 
       # ------------------------------------------------------
@@ -209,7 +209,7 @@ jobs:
       - name: Azure Login
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.pipeline1 }}
+          creds: ${{ secrets.pipeline3 }}
 
 
       # ------------------------------------------------------
